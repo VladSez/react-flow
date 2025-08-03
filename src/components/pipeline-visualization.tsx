@@ -11,98 +11,34 @@ import {
   BackgroundVariant,
   addEdge,
   ConnectionLineType,
+  type FitViewOptions,
 } from "@xyflow/react";
-import ELK from "elkjs/lib/elk.bundled.js";
 
-import { PipelineStepNode } from "@/components/nodes/pipeline-step-node";
+import { PipelineStepNode } from "@/components/pipeline-step-node";
 import type { Pipeline, PipelineNodeData } from "@/types/pipeline";
-import { cn } from "@/lib/utils";
-
-const elk = new ELK();
+import {
+  cn,
+  convertPipelineToReactFlow,
+  getLayoutedElements,
+} from "@/lib/utils";
+import type { CSSProperties } from "react";
 
 const nodeTypes = {
   pipelineStep: PipelineStepNode,
 } as const;
 
-// https://reactflow.dev/examples/layout/elkjs
-// https://eclipse.dev/elk/reference.html
-// ELK layout options
-const elkOptions = {
-  "elk.algorithm": "layered",
-  "elk.layered.spacing.nodeNodeBetweenLayers": "100",
-  "elk.spacing.nodeNode": "80",
-  "elk.direction": "RIGHT",
-  "elk.layered.nodePlacement.strategy": "INTERACTIVE",
-  "elk.layered.crossingMinimization.semiInteractive": "true",
-} as const;
+const fitViewOptions = {
+  padding: 0.1,
+} as const satisfies FitViewOptions;
+
+const connectionLineStyle = {
+  strokeWidth: 2,
+  stroke: "#94a3b8",
+} as const satisfies CSSProperties;
 
 interface PipelineVisualizationProps {
   pipeline: Pipeline;
   className?: string;
-}
-
-function convertPipelineToReactFlow(pipeline: Pipeline): {
-  nodes: Node<PipelineNodeData>[];
-  edges: Edge[];
-} {
-  const nodes: Node<PipelineNodeData>[] = pipeline.steps.map((step) => ({
-    id: step.id,
-    type: "pipelineStep",
-    data: { step },
-    position: { x: 0, y: 0 }, // Will be calculated by ELK
-  }));
-
-  const edges: Edge[] = pipeline.dependencies.map((dep, index) => ({
-    id: `edge-${dep.source}-${dep.target}-${index}`,
-    source: dep.source,
-    target: dep.target,
-    type: "smoothstep",
-    animated: false,
-  }));
-
-  return { nodes, edges };
-}
-
-async function getLayoutedElements(
-  nodes: Node<PipelineNodeData>[],
-  edges: Edge[]
-): Promise<{ nodes: Node<PipelineNodeData>[]; edges: Edge[] }> {
-  const graph = {
-    id: "root",
-    layoutOptions: elkOptions,
-    children: nodes.map((node) => ({
-      id: node.id,
-      width: 300, // Approximate width of our pipeline step nodes
-      height: 200, // Approximate height of our pipeline step nodes
-    })),
-    edges: edges.map((edge) => ({
-      id: edge.id,
-      sources: [edge.source],
-      targets: [edge.target],
-    })),
-  };
-
-  try {
-    const layoutedGraph = await elk.layout(graph);
-
-    const layoutedNodes = nodes.map((node) => {
-      const layoutedNode = layoutedGraph.children?.find(
-        (n) => n.id === node.id
-      );
-      return {
-        ...node,
-        position: {
-          x: layoutedNode?.x ?? 0,
-          y: layoutedNode?.y ?? 0,
-        },
-      };
-    });
-
-    return { nodes: layoutedNodes, edges };
-  } catch (error) {
-    console.error("Error during layout:", error);
-    return { nodes, edges };
-  }
 }
 
 export function PipelineVisualization({
@@ -115,7 +51,7 @@ export function PipelineVisualization({
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [isLayouting, setIsLayouting] = useState(false);
 
-  const onLayout = useCallback(async () => {
+  const initializeLayout = useCallback(async () => {
     setIsLayouting(true);
 
     const { nodes: initialNodes, edges: initialEdges } =
@@ -172,8 +108,8 @@ export function PipelineVisualization({
   );
 
   useEffect(() => {
-    onLayout();
-  }, [onLayout]);
+    initializeLayout();
+  }, [initializeLayout]);
 
   // Determine if pipeline is running to show animated edges
   const isRunning =
@@ -196,7 +132,7 @@ export function PipelineVisualization({
 
   return (
     <div>
-      <div className="mb-4 p-4 bg-gray-50 border-b">
+      <div className="p-4 bg-gray-50 border-b">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-semibold text-gray-900">
@@ -228,17 +164,18 @@ export function PipelineVisualization({
               </div>
             </div>
             <button
-              onClick={onLayout}
+              onClick={initializeLayout}
               disabled={isLayouting}
               className="px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 min-w-[110px]"
             >
-              {isLayouting ? "Layouting..." : "Reset Layout"}
+              {isLayouting ? "Loading..." : "Reset Layout"}
             </button>
           </div>
         </div>
       </div>
 
-      <div className={cn(className, "h-[calc(100vh-120px)] w-full")}>
+      {/** Header height is 81px, so we subtract it from the height of the viewport */}
+      <div className={cn(className, "h-[calc(100vh-81px)] w-full")}>
         <ReactFlow
           nodes={nodesWithProps}
           edges={animatedEdges}
@@ -247,16 +184,11 @@ export function PipelineVisualization({
           onConnect={onConnect}
           nodeTypes={nodeTypes}
           fitView
-          fitViewOptions={{
-            padding: 0.1,
-          }}
+          fitViewOptions={fitViewOptions}
           minZoom={0.1}
           maxZoom={2}
           connectionLineType={ConnectionLineType.SmoothStep}
-          connectionLineStyle={{
-            strokeWidth: 2,
-            stroke: "#94a3b8",
-          }}
+          connectionLineStyle={connectionLineStyle}
         >
           <Background
             variant={BackgroundVariant.Dots}

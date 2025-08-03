@@ -6,8 +6,8 @@ import {
   BaseNodeContent,
   BaseNodeHeader,
   BaseNodeHeaderTitle,
-} from "@/components/base-node";
-import { BaseHandle } from "@/components/base-handle";
+} from "@/components/ui/base-node";
+import { BaseHandle } from "@/components/ui/base-handle";
 
 import {
   DropdownMenu,
