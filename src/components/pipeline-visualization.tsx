@@ -126,6 +126,20 @@ export function PipelineVisualization({
     setIsLayouting(false);
   }, [pipeline, setNodes, setEdges]);
 
+  const handleDeleteNode = useCallback(
+    (nodeId: string) => {
+      setNodes((currentNodes) =>
+        currentNodes.filter((node) => node.id !== nodeId)
+      );
+      setEdges((currentEdges) =>
+        currentEdges.filter(
+          (edge) => edge.source !== nodeId && edge.target !== nodeId
+        )
+      );
+    },
+    [setNodes, setEdges]
+  );
+
   useEffect(() => {
     onLayout();
   }, [onLayout]);
@@ -138,6 +152,15 @@ export function PipelineVisualization({
   const animatedEdges = edges.map((edge) => ({
     ...edge,
     animated: isRunning,
+  }));
+
+  // Add onDelete prop to all nodes
+  const nodesWithDelete = nodes.map((node) => ({
+    ...node,
+    data: {
+      ...node.data,
+      onDelete: handleDeleteNode,
+    },
   }));
 
   return (
@@ -182,7 +205,7 @@ export function PipelineVisualization({
 
       <div className={cn(className, "h-[calc(100vh-100px)] w-full")}>
         <ReactFlow
-          nodes={nodes}
+          nodes={nodesWithDelete}
           edges={animatedEdges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}

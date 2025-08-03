@@ -1,14 +1,21 @@
 import { type Node, type NodeProps, Position } from "@xyflow/react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import {
   BaseNode,
   BaseNodeContent,
-  BaseNodeFooter,
   BaseNodeHeader,
   BaseNodeHeaderTitle,
 } from "@/components/base-node";
 import { BaseHandle } from "@/components/base-handle";
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 import {
   Clock,
@@ -19,6 +26,8 @@ import {
   Cpu,
   HardDrive,
   Zap,
+  MoreVertical,
+  Trash2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -30,7 +39,11 @@ import duration from "dayjs/plugin/duration";
 
 dayjs.extend(duration);
 
-export type PipelineStepNode = Node<PipelineNodeData>;
+export type PipelineStepNode = Node<
+  PipelineNodeData & { onDelete?: (nodeId: string) => void }
+>;
+
+interface PipelineStepNodeProps extends NodeProps<PipelineStepNode> {}
 
 const statusConfig = {
   pending: {
@@ -85,6 +98,16 @@ const statusConfig = {
   }
 >;
 
+const statusOptions: Array<{
+  value: PipelineStep["status"];
+  label: string;
+  icon: LucideIcon;
+}> = [
+  { value: "pending", label: "Pending", icon: Clock },
+  { value: "running", label: "Running", icon: AlertCircle },
+  { value: "completed", label: "Completed", icon: CheckCircle },
+];
+
 function formatRuntime(runtime: number | null): string {
   if (!runtime) return "N/A";
 
@@ -101,15 +124,29 @@ function formatRuntime(runtime: number | null): string {
   return `${duration.hours()}h ${duration.minutes()}m`;
 }
 
-export function PipelineStepNode({ data }: NodeProps<PipelineStepNode>) {
-  const { step } = data;
-  const config = statusConfig[step.status];
+export function PipelineStepNode({ id, data }: PipelineStepNodeProps) {
+  const { step, onDelete } = data;
+  const [stepData, setStepData] = useState(step);
+  const config = statusConfig[stepData.status];
   const StatusIcon = config.icon;
 
   const hasInputs = useMemo(() => true, []); // Assuming all steps can have inputs
   const hasOutputs = useMemo(() => true, []); // Assuming all steps can have outputs
 
-  const formattedRuntime = formatRuntime(step.runtime);
+  const formattedRuntime = formatRuntime(stepData.runtime);
+
+  const handleStatusChange = (newStatus: PipelineStep["status"]) => {
+    setStepData((prev) => ({
+      ...prev,
+      status: newStatus,
+    }));
+  };
+
+  const handleDelete = () => {
+    if (onDelete) {
+      onDelete(id);
+    }
+  };
 
   return (
     <BaseNode
@@ -137,18 +174,60 @@ export function PipelineStepNode({ data }: NodeProps<PipelineStepNode>) {
         <div className="flex items-center gap-2 flex-1">
           <StatusIcon className={`size-4 ${config.color}`} />
           <BaseNodeHeaderTitle className="text-sm font-medium">
-            {step.name}
+            {stepData.name}
           </BaseNodeHeaderTitle>
         </div>
-        <div
-          className={cn(
-            "text-xs px-2 py-1 rounded-full border font-medium capitalize",
-            config.statusBgColor,
-            config.statusColor,
-            config.borderColor
-          )}
-        >
-          {step.status}
+        <div className="flex items-center gap-2">
+          <div
+            className={cn(
+              "text-xs px-2 py-1 rounded-full border font-medium capitalize",
+              config.statusBgColor,
+              config.statusColor,
+              config.borderColor
+            )}
+          >
+            {stepData.status}
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className="p-1 hover:bg-gray-200 rounded-sm transition-colors"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <MoreVertical className="size-4 text-gray-500" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <div className="px-2 py-1.5 text-xs font-medium text-gray-500">
+                Change Status
+              </div>
+              {statusOptions.map((option) => {
+                const OptionIcon = option.icon;
+                const isSelected = stepData.status === option.value;
+                return (
+                  <DropdownMenuItem
+                    key={option.value}
+                    onClick={() => handleStatusChange(option.value)}
+                    className={cn("cursor-pointer", isSelected && "bg-accent")}
+                  >
+                    <OptionIcon className="size-4" />
+                    <span>{option.label}</span>
+                    {isSelected && (
+                      <CheckCircle className="size-3 ml-auto text-green-600" />
+                    )}
+                  </DropdownMenuItem>
+                );
+              })}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={handleDelete}
+                className="cursor-pointer text-red-600 focus:text-red-600"
+              >
+                <Trash2 className="size-4" />
+                <span>Delete Node</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </BaseNodeHeader>
 
@@ -163,31 +242,32 @@ export function PipelineStepNode({ data }: NodeProps<PipelineStepNode>) {
         <div className="space-y-1">
           <div className="flex items-center gap-1 text-xs text-gray-600">
             <Cpu className="size-3" />
-            <span>{step.resources.cpu}</span>
+            <span>{stepData.resources.cpu}</span>
           </div>
           <div className="flex items-center gap-1 text-xs text-gray-600">
             <HardDrive className="size-3" />
-            <span>{step.resources.memory}</span>
+            <span>{stepData.resources.memory}</span>
           </div>
-          {step.resources.gpu && (
+          {stepData.resources.gpu && (
             <div className="flex items-center gap-1 text-xs text-gray-600">
               <Zap className="size-3" />
-              <span>{step.resources.gpu}</span>
+              <span>{stepData.resources.gpu}</span>
             </div>
           )}
         </div>
 
         {/* Timing Information */}
-        {(step.startTime || step.endTime) && (
+        {(stepData.startTime || stepData.endTime) && (
           <div className="space-y-1 text-xs text-gray-600">
-            {step.startTime && (
+            {stepData.startTime && (
               <div>
-                Started: {dayjs(step.startTime).format("D MMM YYYY HH:mm:ss")}
+                Started:{" "}
+                {dayjs(stepData.startTime).format("D MMM YYYY HH:mm:ss")}
               </div>
             )}
-            {step.endTime && (
+            {stepData.endTime && (
               <div>
-                Ended: {dayjs(step.endTime).format("D MMM YYYY HH:mm:ss")}
+                Ended: {dayjs(stepData.endTime).format("D MMM YYYY HH:mm:ss")}
               </div>
             )}
           </div>
