@@ -3,11 +3,14 @@ import {
   ReactFlow,
   type Node,
   type Edge,
+  type Connection,
   useNodesState,
   useEdgesState,
   Controls,
   Background,
   BackgroundVariant,
+  addEdge,
+  ConnectionLineType,
 } from "@xyflow/react";
 import ELK from "elkjs/lib/elk.bundled.js";
 
@@ -131,13 +134,41 @@ export function PipelineVisualization({
       setNodes((currentNodes) =>
         currentNodes.filter((node) => node.id !== nodeId)
       );
-      setEdges((currentEdges) =>
-        currentEdges.filter(
-          (edge) => edge.source !== nodeId && edge.target !== nodeId
-        )
-      );
     },
-    [setNodes, setEdges]
+    [setNodes]
+  );
+
+  // https://reactflow.dev/learn/concepts/adding-interactivity#handling-connections
+  const onConnect = useCallback(
+    (connection: Connection) => {
+      // Validation: prevent self-connections
+      if (connection.source === connection.target) {
+        console.warn("Cannot connect a node to itself");
+        return;
+      }
+
+      // Validation: prevent duplicate connections
+      const existingConnection = edges.find(
+        (edge) =>
+          edge.source === connection.source && edge.target === connection.target
+      );
+
+      if (existingConnection) {
+        console.warn("Connection already exists");
+        return;
+      }
+
+      // Create new edge with smooth step type and proper styling
+      const newEdge: Edge = {
+        ...connection,
+        id: `edge-${connection.source}-${connection.target}-${Date.now()}`,
+        type: "smoothstep",
+        animated: false,
+      };
+
+      setEdges((currentEdges) => addEdge(newEdge, currentEdges));
+    },
+    [edges, setEdges]
   );
 
   useEffect(() => {
@@ -154,11 +185,11 @@ export function PipelineVisualization({
     animated: isRunning,
   }));
 
-  // Add onDelete prop to all nodes
-  const nodesWithDelete = nodes.map((node) => ({
+  const nodesWithProps = nodes.map((node) => ({
     ...node,
     data: {
       ...node.data,
+      // Add onDelete prop to all nodes
       onDelete: handleDeleteNode,
     },
   }));
@@ -169,13 +200,17 @@ export function PipelineVisualization({
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-semibold text-gray-900">
-              {pipeline.name}
+              {pipeline?.name || "Pipeline"}
             </h1>
-            <p className="text-sm text-gray-600">Pipeline ID: {pipeline.id}</p>
+            <div className="flex items-center gap-2">
+              <p className="text-sm text-gray-600">
+                <span className="">Pipeline ID:</span> {pipeline?.id || "N/A"}
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
-              <span className="text-sm text-gray-600">Pipeline status:</span>
+              <span className="text-sm text-gray-600 ">Pipeline status:</span>
               <div
                 className={`px-3 py-1 rounded-full text-sm font-medium capitalize ${
                   pipeline.status === "completed"
@@ -189,13 +224,13 @@ export function PipelineVisualization({
                     : "bg-gray-100 text-gray-800"
                 }`}
               >
-                {pipeline.status}
+                {pipeline?.status || "N/A"}
               </div>
             </div>
             <button
               onClick={onLayout}
               disabled={isLayouting}
-              className="px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+              className="px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 min-w-[110px]"
             >
               {isLayouting ? "Layouting..." : "Reset Layout"}
             </button>
@@ -203,12 +238,13 @@ export function PipelineVisualization({
         </div>
       </div>
 
-      <div className={cn(className, "h-[calc(100vh-100px)] w-full")}>
+      <div className={cn(className, "h-[calc(100vh-120px)] w-full")}>
         <ReactFlow
-          nodes={nodesWithDelete}
+          nodes={nodesWithProps}
           edges={animatedEdges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
+          onConnect={onConnect}
           nodeTypes={nodeTypes}
           fitView
           fitViewOptions={{
@@ -216,7 +252,11 @@ export function PipelineVisualization({
           }}
           minZoom={0.1}
           maxZoom={2}
-          // defaultViewport={{ x: 0, y: 0, zoom: 1 }}
+          connectionLineType={ConnectionLineType.SmoothStep}
+          connectionLineStyle={{
+            strokeWidth: 2,
+            stroke: "#94a3b8",
+          }}
         >
           <Background
             variant={BackgroundVariant.Dots}

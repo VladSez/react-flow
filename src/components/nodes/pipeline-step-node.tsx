@@ -40,10 +40,11 @@ import duration from "dayjs/plugin/duration";
 dayjs.extend(duration);
 
 export type PipelineStepNode = Node<
-  PipelineNodeData & { onDelete?: (nodeId: string) => void }
+  PipelineNodeData & {
+    // our custom props below
+    onDelete?: (nodeId: string) => void;
+  }
 >;
-
-interface PipelineStepNodeProps extends NodeProps<PipelineStepNode> {}
 
 const statusConfig = {
   pending: {
@@ -124,7 +125,7 @@ function formatRuntime(runtime: number | null): string {
   return `${duration.hours()}h ${duration.minutes()}m`;
 }
 
-export function PipelineStepNode({ id, data }: PipelineStepNodeProps) {
+export function PipelineStepNode({ id, data }: NodeProps<PipelineStepNode>) {
   const { step, onDelete } = data;
   const [stepData, setStepData] = useState(step);
   const config = statusConfig[stepData.status];
@@ -152,28 +153,28 @@ export function PipelineStepNode({ id, data }: PipelineStepNodeProps) {
     <BaseNode
       className={`${config.bgColor} ${config.borderColor} min-w-[280px] relative`}
     >
-      {/* Invisible input handle */}
+      {/* Visible input handle */}
       {hasInputs && (
         <BaseHandle
           type="target"
           position={Position.Left}
-          className="opacity-0 w-2 h-2"
+          className={cn("w-3 h-3 border-2 transition-colors")}
         />
       )}
 
-      {/* Invisible output handle */}
+      {/* Visible output handle */}
       {hasOutputs && (
         <BaseHandle
           type="source"
           position={Position.Right}
-          className="opacity-0 w-2 h-2"
+          className={cn("w-3 h-3 border-2 transition-colors")}
         />
       )}
 
       <BaseNodeHeader className="border-b">
         <div className="flex items-center gap-2 flex-1">
           <StatusIcon className={`size-4 ${config.color}`} />
-          <BaseNodeHeaderTitle className="text-sm font-medium">
+          <BaseNodeHeaderTitle className="text-sm font-medium max-w-[200px]">
             {stepData.name}
           </BaseNodeHeaderTitle>
         </div>
@@ -242,13 +243,13 @@ export function PipelineStepNode({ id, data }: PipelineStepNodeProps) {
         <div className="space-y-1">
           <div className="flex items-center gap-1 text-xs text-gray-600">
             <Cpu className="size-3" />
-            <span>{stepData.resources.cpu}</span>
+            <span>{stepData?.resources?.cpu || "N/A"}</span>
           </div>
           <div className="flex items-center gap-1 text-xs text-gray-600">
             <HardDrive className="size-3" />
-            <span>{stepData.resources.memory}</span>
+            <span>{stepData?.resources?.memory || "N/A"}</span>
           </div>
-          {stepData.resources.gpu && (
+          {stepData?.resources?.gpu && (
             <div className="flex items-center gap-1 text-xs text-gray-600">
               <Zap className="size-3" />
               <span>{stepData.resources.gpu}</span>
@@ -257,7 +258,7 @@ export function PipelineStepNode({ id, data }: PipelineStepNodeProps) {
         </div>
 
         {/* Timing Information */}
-        {(stepData.startTime || stepData.endTime) && (
+        {(stepData?.startTime || stepData?.endTime) && (
           <div className="space-y-1 text-xs text-gray-600">
             {stepData.startTime && (
               <div>
